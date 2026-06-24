@@ -60,16 +60,9 @@ router.post('/', async (req, res) => {
             // New tool call starts
             currentToolCall = tc;
             toolCallArgs = tc.function.arguments || "";
-            // We only emit the start with whatever partial args we have so far
-            sendEvent(res, 'tool_call_start', {
-              id: tc.id,
-              tool: tc.function.name,
-              input: toolCallArgs
-            });
           } else {
             // Append arguments to the ongoing tool call
             toolCallArgs += tc.function.arguments || "";
-            // We could optionally emit updates, but the requirements just ask to emit start, then result
           }
         }
 
@@ -79,6 +72,13 @@ router.post('/', async (req, res) => {
           const toolStartTime = Date.now();
           const parsedArgs = JSON.parse(toolCallArgs);
           
+          // Emit tool_call_start NOW that we have full arguments
+          sendEvent(res, 'tool_call_start', {
+            id: currentToolCall.id,
+            tool: currentToolCall.function.name,
+            input: parsedArgs
+          });
+
           // Execute tool on server
           const result = await executeTool(currentToolCall.function.name, parsedArgs);
           
