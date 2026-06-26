@@ -24,19 +24,26 @@ router.post('/', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
 
-  const openai = new OpenAI({
-    apiKey: process.env.LLM_API_KEY
-  });
+  const openaiConfig = { apiKey: process.env.LLM_API_KEY };
+  if (process.env.LLM_BASE_URL) {
+    openaiConfig.baseURL = process.env.LLM_BASE_URL.endsWith('/') 
+      ? process.env.LLM_BASE_URL 
+      : process.env.LLM_BASE_URL + '/';
+  }
+  const openai = new OpenAI(openaiConfig);
 
   const startTime = Date.now();
   let conversationHistory = [...messages];
 
   try {
     let streaming = true;
+    let loopCount = 0;
+    const MAX_LOOPS = 5;
 
-    while (streaming) {
+    while (streaming && loopCount < MAX_LOOPS) {
+      loopCount++;
       const stream = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: process.env.LLM_MODEL || 'gpt-4o-mini',
         messages: conversationHistory,
         tools: toolsDefinition,
         stream: true,
@@ -123,7 +130,7 @@ router.post('/', async (req, res) => {
     }
 
     const totalDuration = Date.now() - startTime;
-    const totalTokens = calculateTokens(conversationHistory, 'gpt-4o-mini');
+    const totalTokens = calculateTokens(conversationHistory, process.env.LLM_MODEL || 'gpt-4o-mini');
 
     sendEvent(res, 'done', {
       totalTokens: totalTokens,
