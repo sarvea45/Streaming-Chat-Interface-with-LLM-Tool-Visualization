@@ -12,9 +12,13 @@ router.post('/', async (req, res) => {
   }
 
   try {
-    const openai = new OpenAI({
-      apiKey: process.env.LLM_API_KEY
-    });
+    const openaiConfig = { apiKey: process.env.LLM_API_KEY };
+    if (process.env.LLM_BASE_URL) {
+      openaiConfig.baseURL = process.env.LLM_BASE_URL.endsWith('/') 
+        ? process.env.LLM_BASE_URL 
+        : process.env.LLM_BASE_URL + '/';
+    }
+    const openai = new OpenAI(openaiConfig);
 
     const systemPrompt = "Summarize the following conversation comprehensively. Retain all factual information, names, and decisions made, but condense the text as much as possible.";
     
@@ -22,7 +26,7 @@ router.post('/', async (req, res) => {
     const textToSummarize = messages.map(m => `${m.role.toUpperCase()}: ${m.content || (m.tool_calls ? 'Used tools' : '')}`).join('\n');
 
     const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: process.env.LLM_MODEL || 'gpt-4o-mini',
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: textToSummarize }
@@ -35,7 +39,7 @@ router.post('/', async (req, res) => {
       content: "Conversation Summarized:\n\n" + summaryContent
     };
 
-    const newTokens = calculateTokens([summaryMessage], 'gpt-4o-mini');
+    const newTokens = calculateTokens([summaryMessage], process.env.LLM_MODEL || 'gpt-4o-mini');
 
     res.json({
       summaryMessage,

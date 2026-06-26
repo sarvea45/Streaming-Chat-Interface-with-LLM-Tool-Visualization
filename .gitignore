@@ -1,0 +1,5 @@
+node_modules/
+.env
+.DS_Store
+backend/test-gemini.js
+backend/test-groq-2.js

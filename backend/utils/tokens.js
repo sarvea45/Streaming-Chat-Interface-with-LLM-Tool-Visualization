@@ -2,7 +2,12 @@ const { encoding_for_model } = require('tiktoken');
 
 function calculateTokens(messages, model = "gpt-3.5-turbo") {
   try {
-    const enc = encoding_for_model(model);
+    let enc;
+    try {
+      enc = encoding_for_model(model);
+    } catch {
+      enc = encoding_for_model("gpt-3.5-turbo");
+    }
     let numTokens = 0;
     
     for (const msg of messages) {

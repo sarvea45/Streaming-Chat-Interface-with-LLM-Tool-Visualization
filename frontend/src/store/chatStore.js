@@ -22,9 +22,20 @@ export const useChatStore = create((set, get) => ({
 
   appendAssistantText: (delta) => set((state) => {
     const newMessages = [...state.messages];
-    const lastMsg = newMessages[newMessages.length - 1];
-    if (lastMsg.role === 'assistant') {
-      lastMsg.content += delta;
+    let lastMsg = newMessages[newMessages.length - 1];
+    
+    // If the last message is a tool result, start a new assistant message
+    if (lastMsg && lastMsg.role !== 'assistant') {
+      lastMsg = { role: 'assistant', content: '', tool_calls: [] };
+      newMessages.push(lastMsg);
+    }
+    
+    if (lastMsg && lastMsg.role === 'assistant') {
+      // Create a copy of the object to trigger React.memo re-render
+      newMessages[newMessages.length - 1] = {
+        ...lastMsg,
+        content: lastMsg.content + delta
+      };
     }
     return { messages: newMessages };
   }),
@@ -33,40 +44,45 @@ export const useChatStore = create((set, get) => ({
     const newMessages = [...state.messages];
     let lastMsg = newMessages[newMessages.length - 1];
     
-    // If the last message isn't an assistant, or if we need a new tool call block,
-    // usually a tool call comes after an assistant message is started.
-    if (lastMsg.role !== 'assistant') {
+    if (!lastMsg || lastMsg.role !== 'assistant') {
       lastMsg = { role: 'assistant', content: '', tool_calls: [] };
       newMessages.push(lastMsg);
     }
     
-    if (!lastMsg.tool_calls) lastMsg.tool_calls = [];
-    lastMsg.tool_calls.push({
+    // Create copy for immutability
+    const updatedMsg = { ...lastMsg, tool_calls: lastMsg.tool_calls ? [...lastMsg.tool_calls] : [] };
+    
+    updatedMsg.tool_calls.push({
       id: toolCall.id,
       function: {
         name: toolCall.tool,
         arguments: toolCall.input
       },
-      status: 'running' // custom status for UI
+      status: 'running'
     });
 
+    newMessages[newMessages.length - 1] = updatedMsg;
     return { messages: newMessages };
   }),
 
   addToolCallResult: (resultData) => set((state) => {
     const newMessages = [...state.messages];
     
-    // Find the tool call and update it
     for (let i = newMessages.length - 1; i >= 0; i--) {
       if (newMessages[i].tool_calls) {
-        const tc = newMessages[i].tool_calls.find(t => t.id === resultData.id);
-        if (tc) {
-          tc.status = 'completed';
-          tc.result = resultData.result;
-          tc.durationMs = resultData.durationMs;
+        const tcIndex = newMessages[i].tool_calls.findIndex(t => t.id === resultData.id);
+        if (tcIndex !== -1) {
+          // Copy message and tool_calls array for immutability
+          const updatedMsg = { ...newMessages[i], tool_calls: [...newMessages[i].tool_calls] };
+          const updatedTc = { ...updatedMsg.tool_calls[tcIndex] };
           
-          // Also append the actual "tool" role message to the stream history
-          // so that future compressions or requests have it.
+          updatedTc.status = 'completed';
+          updatedTc.result = resultData.result;
+          updatedTc.durationMs = resultData.durationMs;
+          
+          updatedMsg.tool_calls[tcIndex] = updatedTc;
+          newMessages[i] = updatedMsg;
+          
           newMessages.push({
             role: 'tool',
             tool_call_id: resultData.id,

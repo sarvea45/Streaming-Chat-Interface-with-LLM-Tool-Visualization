@@ -33,7 +33,30 @@ router.post('/', async (req, res) => {
   const openai = new OpenAI(openaiConfig);
 
   const startTime = Date.now();
-  let conversationHistory = [...messages];
+  
+  // Sanitize incoming messages from frontend state to strict OpenAI format
+  let conversationHistory = messages.map(msg => {
+    const sanitized = { role: msg.role, content: msg.content || "" };
+    
+    if (msg.tool_call_id) {
+      sanitized.tool_call_id = msg.tool_call_id;
+    }
+    
+    if (msg.tool_calls && msg.tool_calls.length > 0) {
+      sanitized.tool_calls = msg.tool_calls.map(tc => ({
+        id: tc.id,
+        type: "function",
+        function: {
+          name: tc.function.name,
+          arguments: typeof tc.function.arguments === 'string' 
+            ? tc.function.arguments 
+            : JSON.stringify(tc.function.arguments || {})
+        }
+      }));
+    }
+    
+    return sanitized;
+  });
 
   try {
     let streaming = true;
@@ -42,6 +65,9 @@ router.post('/', async (req, res) => {
 
     while (streaming && loopCount < MAX_LOOPS) {
       loopCount++;
+      console.log(`--- LLM Request Loop ${loopCount} ---`);
+      console.log(JSON.stringify(conversationHistory, null, 2));
+
       const stream = await openai.chat.completions.create({
         model: process.env.LLM_MODEL || 'gpt-4o-mini',
         messages: conversationHistory,
@@ -88,6 +114,7 @@ router.post('/', async (req, res) => {
 
           // Execute tool on server
           const result = await executeTool(currentToolCall.function.name, parsedArgs);
+          console.log(`Tool ${currentToolCall.function.name} executed with args ${toolCallArgs}. Result: ${result}`);
           
           const durationMs = Date.now() - toolStartTime;
 
